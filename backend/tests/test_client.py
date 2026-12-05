@@ -1,5 +1,6 @@
 import threading
 from collections.abc import Iterator
+from datetime import datetime, timezone
 
 import pytest
 
@@ -55,8 +56,33 @@ def test_run_all_timeout() -> None:
     assert all(r.timed_out for r in results)
 
 
+def test_received_ping_has_utc_timestamps(server: UDPServer) -> None:
+    before = datetime.now(timezone.utc)
+    with UDPClient(server.address[0], server.address[1], timeout=2.0) as client:
+        result = client.ping(0)
+    after = datetime.now(timezone.utc)
+    assert result.received_at_utc is not None
+    assert result.sent_at_utc.tzinfo == timezone.utc
+    assert result.received_at_utc.tzinfo == timezone.utc
+    assert before <= result.sent_at_utc <= result.received_at_utc <= after
+
+
+def test_timeout_has_send_time_only() -> None:
+    with UDPClient("127.0.0.1", 19999, timeout=0.05) as client:
+        result = client.ping(0)
+    assert result.sent_at_utc.tzinfo == timezone.utc
+    assert result.received_at_utc is None
+
+
 def test_timed_out_property() -> None:
-    received = PingResult(sequence=0, sent_at=0.0, received_at=1.0, rtt_ms=10.0)
-    timeout = PingResult(sequence=1, sent_at=0.0, received_at=None, rtt_ms=None)
+    now = datetime.now(timezone.utc)
+    received = PingResult(
+        sequence=0, sent_at=0.0, received_at=1.0, rtt_ms=10.0,
+        sent_at_utc=now, received_at_utc=now,
+    )
+    timeout = PingResult(
+        sequence=1, sent_at=0.0, received_at=None, rtt_ms=None,
+        sent_at_utc=now, received_at_utc=None,
+    )
     assert not received.timed_out
     assert timeout.timed_out

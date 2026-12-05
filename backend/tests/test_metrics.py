@@ -1,4 +1,6 @@
-from client.metrics import compute_stats
+import pytest
+
+from client.metrics import compute_jitter, compute_stats
 
 
 def test_all_received() -> None:
@@ -41,3 +43,23 @@ def test_empty() -> None:
     assert stats.timeouts == 0
     assert stats.min_ms is None
     assert stats.timeout_rate == 0.0
+
+
+def test_jitter_mean_absolute_difference() -> None:
+    stats = compute_stats([10.0, 20.0, 15.0])
+    assert stats.jitter_ms == pytest.approx(7.5)  # (|20-10| + |15-20|) / 2
+
+
+def test_jitter_skips_timeouts() -> None:
+    stats = compute_stats([10.0, None, 30.0, None, 25.0])
+    assert stats.jitter_ms == pytest.approx(12.5)  # (|30-10| + |25-30|) / 2
+
+
+def test_jitter_needs_two_received() -> None:
+    assert compute_stats([]).jitter_ms is None
+    assert compute_stats([10.0, None]).jitter_ms is None
+    assert compute_jitter([10.0]) is None
+
+
+def test_jitter_constant_rtt_is_zero() -> None:
+    assert compute_jitter([5.0, 5.0, 5.0]) == 0.0
