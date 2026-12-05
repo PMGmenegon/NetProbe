@@ -10,7 +10,8 @@ addopts = "-ra"
 
 [tool.mypy]
 strict = true
-files = ["server", "client", "tests"]
+files = ["server", "client", "api", "tests"]
+plugins = ["pydantic.mypy"]
 
 [tool.ruff]
 line-length = 100
