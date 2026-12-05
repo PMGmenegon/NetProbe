@@ -48,14 +48,19 @@ function App() {
   const intervalRef = useRef<number | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const metrics = useMemo(() => calculateMetrics(probes), [probes])
+  const waitingApi = Boolean(API_BASE_URL) && runState === 'running'
   const progress = config.packetCount ? Math.min((probes.length / config.packetCount) * 100, 100) : 0
 
   const stopExperiment = () => {
     if (intervalRef.current !== null) window.clearInterval(intervalRef.current)
     intervalRef.current = null
+    const cancelledRequest = abortRef.current !== null
     abortRef.current?.abort()
     abortRef.current = null
-    setRunState((current) => (current === 'running' ? 'completed' : current))
+    setRunState((current) => {
+      if (current !== 'running') return current
+      return cancelledRequest ? 'idle' : 'completed'
+    })
   }
 
   useEffect(() => stopExperiment, [])
@@ -154,8 +159,9 @@ function App() {
                   <div className="flex overflow-hidden rounded-xl border border-line bg-ink/60 focus-within:border-signal/60">
                     <span className="grid w-11 place-items-center border-r border-line text-slate-500"><Router size={17} /></span>
                     <input className="min-w-0 flex-1 bg-transparent px-3 py-3 text-base outline-none placeholder:text-slate-600" value={config.host} onChange={(event) => setConfig((current) => ({ ...current, host: event.target.value }))} required />
-                    <input aria-label="Porta" className="w-20 shrink-0 border-l border-line bg-transparent px-3 py-3 text-base outline-none sm:w-24" type="number" min="1" max="65535" value={config.port} onChange={(event) => updateNumber('port', event.target.value)} required />
+                    <input aria-label="Porta (não usada nos cenários simulados)" title="Não usada: a API abre um servidor UDP efêmero em porta automática" className="w-20 shrink-0 border-l border-line bg-transparent px-3 py-3 text-base text-slate-500 outline-none disabled:cursor-not-allowed sm:w-24" type="number" min="1" max="65535" value={config.port} disabled />
                   </div>
+                  <span className="mt-2 block text-xs leading-5 text-slate-500">A porta não é usada: em cada cenário simulado a API abre um servidor UDP efêmero neste host, em porta automática.</span>
                 </label>
                 <label className="block">
                   <span className="mb-2 block text-sm font-medium text-slate-300">Cenário</span>
@@ -164,18 +170,27 @@ function App() {
                   </select>
                 </label>
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="block"><span className="mb-2 block text-sm font-medium text-slate-300">Pacotes</span><input className="w-full rounded-xl border border-line bg-ink/60 px-3 py-3 text-base outline-none focus:border-signal/60" type="number" min="1" max="100" value={config.packetCount} onChange={(event) => updateNumber('packetCount', event.target.value)} /></label>
-                  <label className="block"><span className="mb-2 block text-sm font-medium text-slate-300">Intervalo (ms)</span><input className="w-full rounded-xl border border-line bg-ink/60 px-3 py-3 text-base outline-none focus:border-signal/60" type="number" min="100" value={config.intervalMs} onChange={(event) => updateNumber('intervalMs', event.target.value)} /></label>
+                  <label className="block"><span className="mb-2 block text-sm font-medium text-slate-300">Pacotes</span><input className="w-full rounded-xl border border-line bg-ink/60 px-3 py-3 text-base outline-none focus:border-signal/60" type="number" min="1" max="200" value={config.packetCount} onChange={(event) => updateNumber('packetCount', event.target.value)} /></label>
+                  <label className="block"><span className="mb-2 block text-sm font-medium text-slate-300">Intervalo (ms)</span><input className="w-full rounded-xl border border-line bg-ink/60 px-3 py-3 text-base outline-none focus:border-signal/60" type="number" min="10" max="5000" value={config.intervalMs} onChange={(event) => updateNumber('intervalMs', event.target.value)} /></label>
                 </div>
-                <label className="block"><span className="mb-2 block text-sm font-medium text-slate-300">Timeout (ms)</span><input className="w-full rounded-xl border border-line bg-ink/60 px-3 py-3 text-base outline-none focus:border-signal/60" type="number" min="100" value={config.timeoutMs} onChange={(event) => updateNumber('timeoutMs', event.target.value)} /></label>
+                <label className="block"><span className="mb-2 block text-sm font-medium text-slate-300">Timeout (ms)</span><input className="w-full rounded-xl border border-line bg-ink/60 px-3 py-3 text-base outline-none focus:border-signal/60" type="number" min="50" max="10000" value={config.timeoutMs} onChange={(event) => updateNumber('timeoutMs', event.target.value)} /></label>
               </div>
               <div className="mt-6 grid grid-cols-[1fr_auto] gap-3">
                 <button className="inline-flex items-center justify-center gap-2 rounded-xl bg-signal px-4 py-3 text-sm font-semibold text-ink transition hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-60" type="submit" disabled={runState === 'running'}><Play size={17} fill="currentColor" /> Iniciar teste</button>
                 <button className="grid size-12 place-items-center rounded-xl border border-line bg-white/5 text-slate-300 transition hover:border-rose-400/40 hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-40" type="button" onClick={stopExperiment} disabled={runState !== 'running'} aria-label="Interromper teste"><CircleStop size={19} /></button>
               </div>
               <div className="mt-5">
-                <div className="mb-2 flex justify-between text-xs text-slate-500"><span>{probes.length} de {config.packetCount} pacotes</span><span>{Math.round(progress)}%</span></div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-ink"><div className="h-full rounded-full bg-signal transition-all duration-300" style={{ width: `${progress}%` }} /></div>
+                {waitingApi ? (
+                  <>
+                    <div className="mb-2 flex justify-between text-xs text-slate-500"><span>Medindo {config.packetCount} pacotes via UDP…</span><span>aguardando a API</span></div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-ink"><div className="h-full w-full animate-pulse rounded-full bg-signal/60" /></div>
+                  </>
+                ) : (
+                  <>
+                    <div className="mb-2 flex justify-between text-xs text-slate-500"><span>{probes.length} de {config.packetCount} pacotes</span><span>{Math.round(progress)}%</span></div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-ink"><div className="h-full rounded-full bg-signal transition-all duration-300" style={{ width: `${progress}%` }} /></div>
+                  </>
+                )}
               </div>
               {error && <p className="mt-4 rounded-xl border border-rose-400/20 bg-rose-400/10 px-3 py-2 text-sm text-rose-200">{error}</p>}
             </form>
