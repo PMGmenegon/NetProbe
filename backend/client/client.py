@@ -9,6 +9,7 @@ import socket
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from types import TracebackType
 
 from client.metrics import compute_stats
@@ -27,9 +28,11 @@ logger = logging.getLogger("netprobe.client")
 @dataclass
 class PingResult:
     sequence: int
-    sent_at: float
+    sent_at: float  # time.monotonic(), usado só para o RTT
     received_at: float | None  # None = timeout
     rtt_ms: float | None       # None = timeout
+    sent_at_utc: datetime  # hora real de envio (UTC)
+    received_at_utc: datetime | None  # None = timeout
 
     @property
     def timed_out(self) -> bool:
@@ -53,6 +56,7 @@ class UDPClient:
     def ping(self, sequence: int) -> PingResult:
         """Envia um PING e aguarda o PONG correspondente, medindo o RTT."""
         payload = build_ping(sequence)
+        sent_at_utc = datetime.now(timezone.utc)
         sent_at = time.monotonic()
         self.sock.sendto(payload, self._server)
         logger.debug("PING seq=%d enviado", sequence)
@@ -67,6 +71,8 @@ class UDPClient:
                     sent_at=sent_at,
                     received_at=None,
                     rtt_ms=None,
+                    sent_at_utc=sent_at_utc,
+                    received_at_utc=None,
                 )
 
             try:
@@ -82,6 +88,7 @@ class UDPClient:
                 continue
 
             received_at = time.monotonic()
+            received_at_utc = datetime.now(timezone.utc)
             rtt_ms = (received_at - sent_at) * 1000
             logger.info("PONG seq=%d RTT=%.3f ms", sequence, rtt_ms)
             return PingResult(
@@ -89,6 +96,8 @@ class UDPClient:
                 sent_at=sent_at,
                 received_at=received_at,
                 rtt_ms=rtt_ms,
+                sent_at_utc=sent_at_utc,
+                received_at_utc=received_at_utc,
             )
 
     def run(
@@ -145,6 +154,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         print(f"RTT mín:   {min_ms:.3f} ms")
         print(f"RTT máx:   {max_ms:.3f} ms")
         print(f"RTT médio: {avg_ms:.3f} ms")
+    if stats.jitter_ms is not None:
+        print(f"Jitter:    {stats.jitter_ms:.3f} ms")
 
 
 if __name__ == "__main__":

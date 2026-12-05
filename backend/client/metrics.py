@@ -12,6 +12,7 @@ class RTTStats:
     max_ms: float | None
     avg_ms: float | None
     timeout_rate: float  # porcentagem (0–100)
+    jitter_ms: float | None  # None = menos de 2 RTTs recebidos
 
 
 def compute_stats(rtts: list[float | None]) -> RTTStats:
@@ -31,6 +32,7 @@ def compute_stats(rtts: list[float | None]) -> RTTStats:
     max_ms = max(received_vals) if received_vals else None
     avg_ms = sum(received_vals) / received if received_vals else None
     timeout_rate = timeouts / count * 100 if count else 0.0
+    jitter_ms = compute_jitter(received_vals)
 
     return RTTStats(
         count=count,
@@ -40,4 +42,16 @@ def compute_stats(rtts: list[float | None]) -> RTTStats:
         max_ms=max_ms,
         avg_ms=avg_ms,
         timeout_rate=timeout_rate,
+        jitter_ms=jitter_ms,
     )
+
+
+def compute_jitter(received_rtts: list[float]) -> float | None:
+    """Média de |RTT[i] - RTT[i-1]| entre RTTs recebidos consecutivos (timeouts ignorados).
+
+    Mesma definição usada pelo frontend (frontend/src/lib/metrics.ts).
+    """
+    if len(received_rtts) < 2:
+        return None
+    diffs = [abs(b - a) for a, b in zip(received_rtts, received_rtts[1:], strict=False)]
+    return sum(diffs) / len(diffs)
