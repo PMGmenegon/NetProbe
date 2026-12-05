@@ -8,7 +8,7 @@ de comunicação (latência, perda) usando sockets UDP reais (`socket.SOCK_DGRAM
 Tecnologias:
 
 - Python: cliente e servidor UDP.
-- FastAPI: integração HTTP futura (apenas frontend <-> API).
+- FastAPI: API HTTP (apenas frontend <-> API).
 - React + Vite + TypeScript: frontend.
 - GitHub Actions: CI.
 - Pytest, Mypy, Ruff: testes, tipos e qualidade.
@@ -17,10 +17,12 @@ Arquitetura: cliente e servidor falam UDP (protocolo PING/PONG em JSON).
 HTTP será usado apenas entre frontend e API; nunca substitui o UDP.
 
 ```text
-backend/server/   servidor UDP (protocol.py, server.py)
+backend/server/   servidor UDP (protocol.py, server.py, scenarios.py)
+backend/client/   cliente UDP (protocol.py, client.py, metrics.py)
+backend/api/      API FastAPI (main.py, schemas.py)
 backend/tests/    testes pytest
-frontend/         dashboard (futuro)
-.github/workflows CI
+frontend/         dashboard React/Vite (src/types.ts define o contrato da API)
+.github/workflows CI (jobs backend e frontend)
 ```
 
 ## Regras de desenvolvimento
@@ -40,9 +42,11 @@ frontend/         dashboard (futuro)
 Branches:
 
 - `main`: código integrado.
-- `feature/udp-client`: integrante 1.
-- `feature/udp-server`: integrante 2.
-- `feature/frontend-dashboard`: integrante 3.
+- `fix/gitignore`: correções do .gitignore e de `frontend/src/lib`.
+- `feature/udp-server`: servidor UDP e cenários de rede simulados.
+- `feature/udp-client`: cliente UDP, timestamps e jitter.
+- `feature/api`: API FastAPI.
+- `feature/frontend-dashboard`: dashboard e integração com a API.
 
 Não criar branch `develop`. Todos os PRs vão para `main`.
 
@@ -60,5 +64,7 @@ Antes de considerar qualquer implementação concluída, executar (em `backend/`
 1. `ruff check .`
 2. `mypy .`
 3. `pytest`
+
+No frontend (em `frontend/`): `npm ci`, `npm run lint` e `npm run build`.
 
 Não ignorar falhas para obter artificialmente um resultado verde.
